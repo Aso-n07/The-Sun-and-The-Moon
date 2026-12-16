@@ -1,0 +1,1433 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>해님 달님 - 공포 게임</title>
+<style>
+  :root {
+    --bg:#0b0a0d; --panel:#16131a; --line:#2e2734; --text:#d9d3dc; --muted:#8a8193;
+    --blood:#8b1e2d; --moon:#e8e0c4; --sun:#c9782b;
+    --night-top:#0a1640; --night-mid:#13285e; --night-low:#1c3a4a;
+    --gold:#d9a441; --rope-light:#c9a45a; --rope-dark:#7a5a22;
+    --royal-blue:#1f3a93; --royal-deep:#0f1d4a;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--text); font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif; }
+  .hidden { display:none !important; }
+  .screen { max-width:880px; margin:0 auto; padding:28px 20px; }
+  h1,h2 { color:var(--moon); font-weight:600; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:22px; max-width:380px; margin:20px auto; }
+  input { width:100%; padding:10px; margin:4px 0 10px; background:#0f0d12; color:var(--text); border:1px solid var(--line); border-radius:6px; }
+  button { cursor:pointer; font-family:inherit; }
+  .btn { width:100%; padding:11px; border:none; border-radius:8px; background:var(--blood); color:var(--moon); font-size:15px; }
+  .btn.ghost { background:transparent; border:1px solid var(--line); color:var(--muted); width:auto; padding:8px 14px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0; }
+  .tab { padding:9px 14px; background:transparent; color:var(--muted); border:1px solid var(--line); border-radius:8px; }
+  .tab.on { color:var(--moon); border-color:var(--blood); }
+  .msg { color:var(--sun); font-size:14px; min-height:18px; margin-top:8px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:12px; }
+  .cell { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; min-height:90px; }
+  .cell h3 { margin:0 0 6px; font-size:15px; color:var(--moon); }
+  .cell p { margin:0; font-size:13px; color:var(--muted); line-height:1.5; }
+  .cell.locked { opacity:.35; }
+  .start { padding:14px 50px; font-size:19px; background:linear-gradient(#5a1520,#2a0a10); color:var(--moon); border:1px solid var(--blood); border-radius:10px; }
+
+  /* 게임 화면: 16:9 스테이지를 창 크기에 맞춰 축소/확대 (레터박스) */
+  #game { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:#000; }
+  #stage { position:relative; width:min(100vw, calc(100vh * 16 / 9)); aspect-ratio:16/9; container-type:inline-size; overflow:hidden; background:linear-gradient(#150f1a,#060507); }
+  #clock { position:absolute; left:3%; top:3%; color:var(--sun); font-size:2cqw; }
+  .spot { position:absolute; display:flex; align-items:flex-end; justify-content:center; padding:1cqw; color:transparent; font-size:1.5cqw; border:1px dashed transparent; border-radius:0.8cqw; cursor:pointer; background:rgba(255,255,255,.02); }
+  .spot:hover { color:var(--moon); border-color:var(--sun); }
+  #window { left:63%; top:0%; width:12%; height:36%; }
+  #bed { left:38%; top:55%; width:24%; height:30%; }
+  #eyes { position:absolute; top:40%; left:50%; transform:translate(-50%,-50%); display:flex; gap:2cqw; pointer-events:none; }
+  #eyes span { width:2.2cqw; height:2.2cqw; border-radius:50%; background:#ff3b3b; box-shadow:0 0 1.5cqw #ff3b3b; }
+  #log { position:absolute; left:17%; right:17%; bottom:3%; padding:1.2cqw 1.6cqw; font-size:1.6cqw; min-height:9cqw; background:rgba(22,19,26,.92); border:1px solid var(--line); border-radius:0.8cqw; color:var(--moon); line-height:1.6; }
+  #lantern-btn .lamp { font-size:2cqw; filter:grayscale(1) brightness(.5); }
+  #lantern-btn.lit .lamp { filter:drop-shadow(0 0 1cqw #ff9a2a) brightness(1.2); }
+  #lantern-btn { position:absolute; left:2%; bottom:3%; width:13%; padding:0.8cqw; font-size:1.4cqw; border:1px solid var(--line); background:transparent; color:var(--text); border-radius:0.6cqw; cursor:pointer; }
+
+  /* 방 배경 & 창호지 줌 연출 */
+  #room-open { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:1; }
+  #ghost-win { position:absolute; left:55%; top:0%; width:23%; z-index:2; pointer-events:none; }
+  #fox-dead { position:absolute; left:24%; top:44%; width:52%; z-index:1; pointer-events:none; }
+  #ghost-close { position:absolute; inset:0; background:#000; z-index:6; }
+  #ghost-close img { width:100%; height:100%; object-fit:contain; }
+  #door-view { position:absolute; inset:0; background:#000; z-index:5; }
+  #door-bg { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:.9; }
+  #door-words { position:absolute; inset:0; z-index:3; }
+  #door-figure { position:absolute; bottom:0; left:50%; transform:translateX(-50%); height:88%; z-index:2; pointer-events:none; }
+  .dw { position:absolute; font-family:"Gungsuh","궁서체","궁서",serif; font-weight:700; color:#ff2a2a; font-size:3.4cqw; text-shadow:0 0 .6cqw #000; cursor:pointer; user-select:none; animation:dwfloat 3s ease-in-out infinite alternate; }
+  @keyframes dwfloat { from { transform:translate(0,0); } to { transform:translate(var(--dx), var(--dy)); } }
+  .cell img { width:100%; height:110px; object-fit:contain; margin-bottom:8px; }
+  #ghost-grab { position:absolute; left:50%; bottom:-4%; transform:translateX(-50%); height:72%; z-index:5; pointer-events:none; opacity:.35; }
+  #gaze-seq { position:absolute; left:50%; top:3%; transform:translateX(-50%); z-index:6; font-size:4cqw; letter-spacing:1cqw; color:#ddd; white-space:nowrap; text-shadow:0 0 .6cqw #000; }
+  #gaze-seq span { opacity:.35; margin:0 .5cqw; }
+  #gaze-seq span.cur { color:#ff3b3b; opacity:1; }
+  #gaze-seq span.done { opacity:.15; }
+  #lid-top, #lid-bot { position:absolute; left:0; right:0; background:#000; height:0; z-index:4; }
+  #lid-top { top:0; }
+  #lid-bot { bottom:0; }
+  #sister { position:absolute; left:32%; top:56%; width:36%; pointer-events:none; z-index:1; }
+  #room { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  #paper { left:19%; top:23%; width:8%; height:36%; }
+  #zoom { position:absolute; inset:0; z-index:5; background:#000; }
+  #zoom img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; transition:opacity .6s ease; }
+  #zoom img.on { opacity:1; }
+  #zoom-hint { position:absolute; right:3%; bottom:3%; color:var(--muted); font-size:1.3cqw; }
+  #stage > .spot, #stage > #lantern-btn, #stage > #log, #stage > #clock, #stage > #eyes { z-index:2; }
+
+  .game-home { position:absolute; top:2.5%; right:2.5%; z-index:30; padding:0.9cqw 1.8cqw; font-size:1.6cqw; color:#f3e6b8; background:rgba(12,14,30,.85); border:1px solid #d9a441; border-radius:0.8cqw; cursor:pointer; }
+  .game-home:hover { background:rgba(40,30,60,.9); }
+  #stage.shake { animation: shake .55s; }
+  @keyframes shake {
+    0%,100% { transform:translate(0,0); }
+    10% { transform:translate(-14px,7px); }
+    20% { transform:translate(14px,-7px); }
+    30% { transform:translate(-12px,5px); }
+    40% { transform:translate(12px,-5px); }
+    55% { transform:translate(-6px,3px); }
+    75% { transform:translate(4px,-2px); }
+  }
+
+  /* 프리 스토리 */
+  #story { position:fixed; inset:0; background:#060507; z-index:8; display:flex; flex-direction:column; justify-content:space-between; padding:24px; }
+  #story-scene { color:var(--sun); font-size:14px; margin-bottom:12px; }
+  .tl { color:var(--muted); font-size:14px; padding:3px 0; }
+  .tl.on { color:var(--moon); }
+  #story-box { width:min(760px,100%); margin:0 auto; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:20px 24px; min-height:140px; cursor:pointer; }
+  #story-name { color:var(--sun); font-weight:600; margin-bottom:8px; }
+  #story-text { color:var(--moon); line-height:1.7; font-size:17px; }
+  #story-scene, #timeline { visibility:hidden; }  /* 레이아웃은 그대로 두고 표시만 숨김 */
+  #story-img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:.4; z-index:0; }
+  #story > * { position:relative; z-index:1; }
+  #story-box { position:relative; }
+  .port { position:absolute; bottom:100%; width:150px; height:150px; object-fit:cover; border:1px solid var(--line); border-radius:12px; margin-bottom:14px; }
+  #port-l { left:0; }
+  #port-r { right:0; }
+  #story-hint { color:var(--muted); font-size:12px; text-align:right; margin-top:12px; }
+
+  /* 엔딩 오버레이 */
+  #overlay { position:fixed; inset:0; background:rgba(0,0,0,.88); display:flex; align-items:center; justify-content:center; z-index:20; padding:16px; overflow-y:auto; }
+  @media (max-width: 520px) { #overlay .box .row { flex-direction:column; } #overlay .box .btn { width:100%; } }
+  #overlay .box .btn { min-width:150px; padding:12px 18px; font-size:16px; }
+  #overlay .box { background:var(--panel); border:1px solid var(--blood); border-radius:12px; padding:28px; max-width:440px; text-align:center; }
+  #overlay p { color:var(--text); line-height:1.6; }
+  /* 스토리 화면: 16:9 프레임 (게임 화면과 같은 비율, 남는 곳은 검은 여백) */
+  #story { padding:0; align-items:center; justify-content:center; background:#000; flex-direction:row; }
+  #story-frame { position:relative; width:min(100vw, calc(100vh * 16 / 9)); aspect-ratio:16/9; overflow:hidden; background:#060507; container-type:inline-size; }
+  #story-frame > * { z-index:1; }
+  #story-img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:.4; z-index:0; }
+  #story-top { position:absolute; left:3%; top:3%; }
+  #story-scene { font-size:1.4cqw; }
+  #story-box { position:absolute; left:50%; bottom:4%; transform:translateX(-50%); width:76%; min-height:0; padding:1.8cqw 2.2cqw; border-radius:1cqw; }
+  #story-name { font-size:1.7cqw; margin-bottom:.8cqw; }
+  #story-text { font-size:2cqw; line-height:1.7; }
+  #story-hint { font-size:1.2cqw; margin-top:.8cqw; }
+  .port { width:11cqw; height:11cqw; margin-bottom:1.5cqw; }
+
+  /* ===== 메인 화면: 밤하늘 + 동아줄 + 남매 ===== */
+  #login.screen { max-width:none; padding:0; position:relative; background:linear-gradient(#0a1640 0%, #13285e 45%, #1c3a4a 75%, #0b0a0d 100%); overflow:hidden; }
+  #rope-line { position:absolute; left:50%; top:0; height:235vh; width:14px; transform:translateX(-50%); z-index:1; border-radius:7px;
+    background:linear-gradient(#c9a45a 0%, #b08a3e 45%, #8a6a2e 68%, #5e4a20 78%, #3d3216 88%, #1f2a18 96%, #0b0a0d 100%);
+    box-shadow:0 0 8px rgba(0,0,0,.5);
+    clip-path:polygon(0 0,100% 0,100% 97%,88% 100%,74% 95%,60% 100%,46% 96%,32% 100%,18% 95%,0 100%); }
+  #rope-line::before { content:""; position:absolute; inset:0; background:repeating-linear-gradient(-45deg, rgba(0,0,0,0) 0 9px, rgba(40,30,10,.35) 9px 11px); }
+  #rope-line::after { content:""; position:absolute; inset:0; background:radial-gradient(circle at 50% 80%, rgba(60,90,40,.5) 0 3px, transparent 4px) 0 0/22px 40px, radial-gradient(circle at 50% 60%, rgba(0,0,0,.6) 0 2px, transparent 3px) 0 0/16px 28px; }
+  .hero { position:relative; z-index:2; height:100vh; display:flex; flex-direction:column; align-items:center; text-align:center; padding-top:8vh; }
+  .moon { position:absolute; top:6vh; left:50%; transform:translateX(-50%); width:17vmin; height:17vmin; border-radius:50%;
+    background:radial-gradient(circle at 40% 38%, #fffdf2, #efe8c8 60%, #cfc39a); box-shadow:0 0 70px rgba(255,250,220,.55); }
+  .hero .title { position:relative; margin-top:calc(17vmin + 14vh); font-size:clamp(34px,6vw,56px); color:#f3e6b8; letter-spacing:6px; text-shadow:0 0 14px rgba(0,0,0,.6), 2px 2px 0 #7a1f1a; font-family:"Gungsuh","궁서체",궁서,serif; }
+  .hero .sub { color:#d7d0b8; margin:10px 0 0; font-size:16px; }
+  .scroll-hint { position:absolute; bottom:4vh; color:#c8c09a; font-size:14px; animation:bob 2s ease-in-out infinite; }
+  @keyframes bob { 0%,100% { transform:translateY(0); } 50% { transform:translateY(8px); } }
+  .siblings { position:relative; z-index:2; height:80vh; }
+  .kid { position:absolute; top:8vh; width:215px; height:215px; text-align:center; opacity:0; transform:translateY(-40px); transition:opacity 1s ease, transform 1s ease; transform-origin:top center; }
+  .kid.show { opacity:1; transform:translateY(0); animation:sway 5s ease-in-out infinite alternate; animation-delay:1s; }
+  .kid svg, .ghost svg { width:100%; height:100%; display:block; overflow:visible; }
+  .kid .hook { position:absolute; top:-70px; left:50%; transform:translateX(-50%); width:12px; height:70px; background:repeating-linear-gradient(-45deg,#c9a45a 0 5px,#7a5a22 5px 10px); border-radius:6px; }
+  .kid-left { left:calc(50% - 265px); }
+  .kid-right { left:calc(50% + 50px); }
+  .kid-name { position:absolute; left:50%; bottom:-42px; transform:translateX(-50%); white-space:nowrap; display:inline-block; padding:5px 15px; border-radius:20px; background:#1f3a93; color:#f3e6b8; font-size:15px; border:1px solid #d9a441; box-shadow:0 4px 12px rgba(0,0,0,.5); }
+  @keyframes sway { from { transform:rotate(-3deg); } to { transform:rotate(3deg); } }
+  .ghosts { position:relative; z-index:2; height:60vh; }
+  .ghost { position:absolute; bottom:6vh; width:160px; height:180px; text-align:center; opacity:0; transform:translateY(30px); transition:opacity 1s ease, transform 1s ease; }
+  .ghost.show { opacity:1; transform:translateY(0); }
+  .ghost .gbody { width:160px; height:160px; animation:wobble 3s ease-in-out infinite alternate; }
+  .ghost .kid-name { bottom:-26px; font-size:13px; padding:3px 12px; background:rgba(12,14,30,.9); border-color:#8b1e2d; color:#f3e6b8; }
+  .g1 { left:calc(50% - 350px); } .g2 { left:calc(50% - 180px); } .g3 { left:calc(50% - 10px); } .g4 { left:calc(50% + 160px); }
+  .g2 .gbody { animation-delay:.4s; } .g3 .gbody { animation-delay:.8s; } .g4 .gbody { animation-delay:1.2s; }
+  @keyframes wobble { from { transform:translateY(0) rotate(-3deg); } to { transform:translateY(-10px) rotate(3deg); } }
+  .auth-entry { position:relative; z-index:2; min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; padding:4vh 20px 10vh; }
+  .entry-buttons { display:flex; gap:16px; flex-wrap:wrap; justify-content:center; }
+  .btn.big { width:auto; min-width:180px; padding:14px 26px; font-size:17px; letter-spacing:2px; border:1px solid #d9a441; background:linear-gradient(#a63a2b,#5a1a14); color:#f3e6b8; border-radius:10px; }
+  .btn.big.ghost { background:linear-gradient(#1f3a93,#0f1d4a); }
+  .btn.big:hover { box-shadow:0 0 18px rgba(217,164,65,.45); }
+  #auth-card { background:rgba(12,14,30,.88); border-color:#d9a441; margin-top:28px; }
+  #auth-card .tab { color:#b8b094; border-color:rgba(217,164,65,.35); }
+  #auth-card .tab.on { color:#f3e6b8; border-color:#d9a441; background:rgba(31,58,147,.35); }
+  #auth-card label { color:#e8dcb0; font-size:14px; }
+  #auth-card input { background:rgba(8,10,22,.9); border-color:rgba(217,164,65,.4); color:#f3e6b8; }
+  #auth-card input:focus { outline:none; border-color:#d9a441; box-shadow:0 0 8px rgba(217,164,65,.3); }
+  #auth-card .btn { border:1px solid #d9a441; background:linear-gradient(#a63a2b,#5a1a14); color:#f3e6b8; }
+
+  /* ===== 개인 페이지 (#home): 밤하늘 + 금테 + 동아줄 민화 감성 통일 ===== */
+  #home.screen {
+    max-width:none; min-height:100vh; padding:0 20px 80px; position:relative; overflow-x:hidden;
+    background:linear-gradient(#0a1640 0%, #13285e 38%, #1c3a4a 72%, #0b0a0d 100%);
+  }
+  #home::before {
+    content:""; position:fixed; top:5vh; right:8vw; width:14vmin; height:14vmin; border-radius:50%; pointer-events:none; z-index:0;
+    background:radial-gradient(circle at 40% 38%, #fffdf2, #efe8c8 60%, #cfc39a);
+    box-shadow:0 0 60px rgba(255,250,220,.38); opacity:.78;
+  }
+  #home::after {
+    content:""; position:fixed; left:50%; top:0; bottom:0; width:10px; transform:translateX(-50%); pointer-events:none; z-index:0; opacity:.22;
+    background:repeating-linear-gradient(-45deg, #c9a45a 0 6px, #7a5a22 6px 12px);
+  }
+  .home-inner { position:relative; z-index:1; max-width:900px; margin:0 auto; padding-top:26px; }
+
+  .home-top {
+    display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;
+    padding:14px 20px; border-radius:14px;
+    background:rgba(12,14,30,.82); border:1px solid var(--gold);
+    box-shadow:0 8px 26px rgba(0,0,0,.45), inset 0 0 0 1px rgba(243,230,184,.12);
+  }
+  .home-brand { display:flex; align-items:center; gap:12px; }
+  .home-crest {
+    width:38px; height:38px; border-radius:50%; flex-shrink:0;
+    background:radial-gradient(circle at 38% 35%, #fffdf2, #efe8c8 65%, #c9a45a);
+    box-shadow:0 0 14px rgba(255,246,207,.5); border:1px solid var(--gold);
+  }
+  .home-title-sm { font-family:"Gungsuh","궁서체",궁서,serif; font-size:20px; color:#f3e6b8; letter-spacing:3px; text-shadow:1px 1px 0 #7a1f1a; }
+  #welcome { color:#e8dcb0; font-size:15px; }
+  #logout {
+    background:linear-gradient(#1f3a93,#0f1d4a); color:#f3e6b8;
+    border:1px solid var(--gold); border-radius:8px; padding:8px 16px; font-size:14px;
+  }
+  #logout:hover { box-shadow:0 0 12px rgba(217,164,65,.4); }
+
+  #home .card {
+    max-width:none; margin:20px 0 0; padding:22px 24px; border-radius:14px;
+    background:rgba(12,14,30,.86); border:1px solid var(--gold);
+    box-shadow:0 10px 28px rgba(0,0,0,.5);
+  }
+  .panel-head {
+    display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;
+    padding-bottom:10px; border-bottom:1px solid rgba(217,164,65,.28);
+  }
+  .panel-head b {
+    font-family:"Gungsuh","궁서체",궁서,serif; font-size:18px; color:#f3e6b8; letter-spacing:2px; font-weight:normal;
+  }
+  .panel-sub { font-size:12px; color:#b8b094; }
+  .mode-group { display:flex; gap:12px; flex-wrap:wrap; }
+  .mode-opt {
+    display:inline-flex; align-items:center; gap:8px; padding:10px 16px; border-radius:10px; cursor:pointer;
+    background:rgba(31,58,147,.25); border:1px solid rgba(217,164,65,.45); color:#f3e6b8; font-size:15px;
+    transition:border-color .2s, box-shadow .2s, background .2s;
+  }
+  .mode-opt:has(input:checked) {
+    background:linear-gradient(rgba(166,58,43,.55), rgba(90,26,20,.65));
+    border-color:var(--gold); box-shadow:0 0 14px rgba(217,164,65,.3);
+  }
+  .mode-opt input, .hidden-opt input { width:auto; margin:0; accent-color:#d9a441; }
+  .hidden-opt {
+    display:inline-flex; align-items:center; gap:8px; padding:10px 14px; border-radius:10px; cursor:pointer;
+    background:rgba(217,164,65,.1); border:1px dashed var(--gold); color:#f3e6b8; font-size:14px;
+  }
+  #craft-btn {
+    border:1px solid var(--gold); background:linear-gradient(#1f3a93,#0f1d4a); color:#f3e6b8;
+    font-weight:600; letter-spacing:1px;
+  }
+  #craft-btn:hover { box-shadow:0 0 16px rgba(217,164,65,.45); }
+
+  .start-wrap { text-align:center; margin:26px 0 24px; }
+  #home .start {
+    padding:16px 56px; font-size:21px; letter-spacing:5px;
+    font-family:"Gungsuh","궁서체",궁서,serif;
+    background:linear-gradient(#a63a2b,#5a1a14); color:#f3e6b8;
+    border:2px solid var(--gold); border-radius:12px;
+    box-shadow:0 0 0 3px rgba(122,31,26,.45), 0 10px 26px rgba(0,0,0,.6);
+    transition:transform .15s ease, box-shadow .2s ease;
+  }
+  #home .start:hover { transform:translateY(-2px); box-shadow:0 0 0 3px rgba(217,164,65,.35), 0 0 26px rgba(217,164,65,.55); }
+
+  .dex-bar {
+    display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;
+    padding:12px 16px; margin-bottom:14px; border-radius:12px;
+    background:rgba(12,14,30,.78); border:1px solid rgba(217,164,65,.4);
+  }
+  .dex-bar .row { margin:0; }
+  #home .tab {
+    padding:9px 18px; border-radius:20px; font-size:14px;
+    background:rgba(15,29,74,.55); color:#c8c09a; border:1px solid rgba(217,164,65,.35);
+    transition:all .2s;
+  }
+  #home .tab:hover { color:#f3e6b8; border-color:var(--gold); }
+  #home .tab.on {
+    background:linear-gradient(#1f3a93,#0f1d4a); color:#f3e6b8;
+    border-color:var(--gold); box-shadow:0 0 12px rgba(217,164,65,.35);
+  }
+  #stat {
+    color:#f3e6b8 !important; font-size:14px !important; margin:0 !important;
+    padding:5px 14px; border-radius:20px;
+    background:rgba(166,58,43,.35); border:1px solid rgba(217,164,65,.5);
+  }
+
+  #home .grid { grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:14px; }
+  #home .cell {
+    background:rgba(12,14,30,.86); border:1px solid rgba(217,164,65,.55); border-radius:12px;
+    padding:16px; min-height:110px; position:relative;
+    box-shadow:0 6px 18px rgba(0,0,0,.45);
+    transition:transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+  }
+  #home .cell:not(.locked):hover {
+    transform:translateY(-3px); border-color:var(--gold);
+    box-shadow:0 10px 24px rgba(0,0,0,.6), 0 0 14px rgba(217,164,65,.28);
+  }
+  #home .cell h3 { color:#f3e6b8; font-size:16px; margin:0 0 6px; }
+  #home .cell p { color:#cfc7ae; font-size:13px; line-height:1.55; }
+  #home .cell.locked {
+    opacity:.55; background:rgba(10,12,24,.65); border:1px dashed rgba(217,164,65,.28);
+  }
+  #home .cell.locked h3 { color:#8f8872; font-family:"Gungsuh","궁서체",궁서,serif; letter-spacing:2px; }
+  #home .cell.locked p { color:#76705f; }
+
+  @media (max-width: 760px) { .kid-left { left:calc(50% - 185px); } .kid-right { left:calc(50% + 0px); } .g1 { left:2%; } .g2 { left:25%; } .g3 { left:48%; } .g4 { left:71%; } }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+</head>
+<body>
+
+<!-- 로그인 / 회원가입 (메인 화면) -->
+<div id="login" class="screen">
+  <div id="rope-line"></div>
+
+  <section class="hero">
+    <div class="moon"></div>
+    <h1 class="title">해님 달님</h1>
+    <p class="sub">긴 동아줄 끝에 남매가 매달려 있어요</p>
+    <div class="scroll-hint">아래로 내려보세요 ▾</div>
+  </section>
+
+  <section class="siblings">
+    <!-- 동양풍 해님(누이): 금빛 후광 + 삼족오·양각 구름 문양 + 단아한 족두리/비녀·한복 감성 -->
+    <div class="kid kid-left">
+      <div class="hook"></div>
+      <svg viewBox="0 0 220 220" class="char">
+        <defs>
+          <radialGradient id="sunHalo" cx="50%" cy="50%" r="50%">
+            <stop offset="55%" stop-color="#ffb84d" stop-opacity=".55"/>
+            <stop offset="85%" stop-color="#e05a2b" stop-opacity=".2"/>
+            <stop offset="100%" stop-color="#e05a2b" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="sunDisc" cx="42%" cy="38%" r="58%">
+            <stop offset="0%" stop-color="#ffd97d"/>
+            <stop offset="55%" stop-color="#eb6e28"/>
+            <stop offset="100%" stop-color="#a82a18"/>
+          </radialGradient>
+        </defs>
+        <!-- 후광 -->
+        <circle cx="110" cy="110" r="102" fill="url(#sunHalo)"/>
+        <!-- 동양풍 화염·광배(光背) 불꽃 테두리 -->
+        <g fill="#f29b38" stroke="#9e2a16" stroke-width="1.5">
+          <path d="M110,12 Q117,26 110,36 Q103,26 110,12 Z"/>
+          <path d="M159,25 Q157,41 146,46 Q146,34 159,25 Z"/>
+          <path d="M195,61 Q186,74 174,73 Q180,62 195,61 Z"/>
+          <path d="M208,110 Q194,117 184,110 Q194,103 208,110 Z"/>
+          <path d="M195,159 Q180,158 174,147 Q186,146 195,159 Z"/>
+          <path d="M159,195 Q146,186 146,174 Q157,179 159,195 Z"/>
+          <path d="M110,208 Q103,194 110,184 Q117,194 110,208 Z"/>
+          <path d="M61,195 Q63,179 74,174 Q74,186 61,195 Z"/>
+          <path d="M25,159 Q34,146 46,147 Q40,158 25,159 Z"/>
+          <path d="M12,110 Q26,103 36,110 Q26,117 12,110 Z"/>
+          <path d="M25,61 Q40,62 46,73 Q34,74 25,61 Z"/>
+          <path d="M61,25 Q74,34 74,46 Q63,41 61,25 Z"/>
+        </g>
+        <!-- 금테 문양 원 -->
+        <circle cx="110" cy="110" r="70" fill="none" stroke="#f5d17a" stroke-width="2.5" stroke-dasharray="6 4"/>
+        <!-- 본체(일륜 日輪) -->
+        <circle cx="110" cy="110" r="62" fill="url(#sunDisc)" stroke="#f5d17a" stroke-width="3.5"/>
+        <!-- 이마 위 전통 족두리 장식 -->
+        <path d="M94,52 L100,40 L120,40 L126,52 Z" fill="#1b264f" stroke="#f5d17a" stroke-width="2"/>
+        <circle cx="110" cy="46" r="3.5" fill="#d93829" stroke="#f5d17a" stroke-width="1.2"/>
+        <line x1="78" y1="53" x2="142" y2="53" stroke="#f5d17a" stroke-width="2.5" stroke-linecap="round"/>
+        <circle cx="77" cy="53" r="3" fill="#e64833"/><circle cx="143" cy="53" r="3" fill="#e64833"/>
+        <!-- 동양풍 단아한 눈·눈썹·연지곤지 -->
+        <path d="M80,91 Q89,86 97,91" stroke="#4a1608" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+        <path d="M123,91 Q131,86 140,91" stroke="#4a1608" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+        <path d="M81,100 Q89,93 97,100" stroke="#3b1206" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+        <path d="M123,100 Q131,93 139,100" stroke="#3b1206" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+        <!-- 연지곤지 -->
+        <circle cx="76" cy="117" r="6.5" fill="#d92b2b" opacity=".85"/>
+        <circle cx="144" cy="117" r="6.5" fill="#d92b2b" opacity=".85"/>
+        <circle cx="110" cy="83" r="3" fill="#d92b2b" opacity=".85"/>
+        <!-- 붉은 입술 -->
+        <path d="M100,124 Q110,132 120,124 Q110,127 100,124 Z" fill="#b81d24" stroke="#4a1608" stroke-width="1.5"/>
+        <!-- 양옆 동양 구름 문양 -->
+        <path d="M34,132 Q24,132 24,124 Q24,117 32,117 Q35,110 44,112 Q50,114 49,122 Q55,123 53,130 Q50,134 34,132 Z" fill="#f7e7c4" stroke="#c9963b" stroke-width="1.5" opacity=".9"/>
+        <path d="M186,132 Q196,132 196,124 Q196,117 188,117 Q185,110 176,112 Q170,114 171,122 Q165,123 167,130 Q170,134 186,132 Z" fill="#f7e7c4" stroke="#c9963b" stroke-width="1.5" opacity=".9"/>
+      </svg>
+      <span class="kid-name">해님 · 누이</span>
+    </div>
+
+    <!-- 동양풍 달님(오빠): 옥빛·은빛 월륜(月輪) + 옥토끼·계수나무 잎 + 유건/상투 장식 -->
+    <div class="kid kid-right">
+      <div class="hook"></div>
+      <svg viewBox="0 0 220 220" class="char">
+        <defs>
+          <radialGradient id="moonHalo" cx="50%" cy="50%" r="50%">
+            <stop offset="55%" stop-color="#e8f1ff" stop-opacity=".5"/>
+            <stop offset="85%" stop-color="#7fa6d9" stop-opacity=".18"/>
+            <stop offset="100%" stop-color="#7fa6d9" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="moonDisc" cx="40%" cy="36%" r="60%">
+            <stop offset="0%" stop-color="#ffffff"/>
+            <stop offset="58%" stop-color="#f5eed6"/>
+            <stop offset="100%" stop-color="#c9bc93"/>
+          </radialGradient>
+        </defs>
+        <!-- 은빛 월광 -->
+        <circle cx="110" cy="110" r="102" fill="url(#moonHalo)"/>
+        <!-- 동양 구름·팔괘 느낌의 외곽 링 -->
+        <circle cx="110" cy="110" r="76" fill="none" stroke="#d8c98a" stroke-width="1.8" stroke-dasharray="10 5"/>
+        <circle cx="110" cy="110" r="69" fill="none" stroke="#9ec4e8" stroke-width="1.5" opacity=".75"/>
+        <!-- 본체(월륜 月輪) -->
+        <circle cx="110" cy="110" r="62" fill="url(#moonDisc)" stroke="#e6d39c" stroke-width="3.5"/>
+        <!-- 상투 & 동곳(관자) 장식 -->
+        <path d="M97,50 Q110,33 123,50 Z" fill="#1e2438" stroke="#d9a441" stroke-width="2"/>
+        <rect x="92" y="48" width="36" height="5" rx="2.5" fill="#d9a441"/>
+        <!-- 은은한 계수나무·옥토끼 실루엣 (이마 옆) -->
+        <path d="M74,73 Q71,63 76,65 Q78,61 80,68 Q84,71 80,76 Q75,77 74,73 Z" fill="#d6c696" opacity=".65"/>
+        <!-- 온화한 오빠 눈매 -->
+        <path d="M80,91 Q89,87 97,91" stroke="#3b311e" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+        <path d="M123,91 Q131,87 140,91" stroke="#3b311e" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+        <path d="M82,102 Q89,95 96,102" stroke="#2c2416" stroke-width="3.4" fill="none" stroke-linecap="round"/>
+        <path d="M124,102 Q131,95 138,102" stroke="#2c2416" stroke-width="3.4" fill="none" stroke-linecap="round"/>
+        <!-- 은은한 홍조와 온화한 미소 -->
+        <circle cx="77" cy="117" r="7" fill="#e89b8e" opacity=".45"/>
+        <circle cx="143" cy="117" r="7" fill="#e89b8e" opacity=".45"/>
+        <path d="M98,122 Q110,132 122,122" stroke="#3b311e" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <!-- 동양풍 별·금박 장식 -->
+        <path d="M168,54 L170,61 L177,63 L170,65 L168,72 L166,65 L159,63 L166,61 Z" fill="#f7e7b4"/>
+        <path d="M46,66 L47.5,71 L52.5,72.5 L47.5,74 L46,79 L44.5,74 L39.5,72.5 L44.5,71 Z" fill="#f7e7b4"/>
+        <path d="M36,144 Q28,144 28,137 Q28,131 35,131 Q38,125 46,127 Q51,129 50,136 Q55,137 53,143 Q50,146 36,144 Z" fill="#dce8f7" stroke="#8aa8cc" stroke-width="1.4" opacity=".88"/>
+      </svg>
+      <span class="kid-name">달님 · 오빠</span>
+    </div>
+  </section>
+
+  <!-- 귀신 4종: 억울하고 원통하며 분노에 찬 표정 -->
+  <section class="ghosts">
+    <!-- 1. 여우누이: 치켜뜬 눈꼬리, 이를 드러낸 분노, 피눈물 -->
+    <div class="ghost g1"><div class="gbody">
+      <svg viewBox="0 0 200 200" class="char">
+        <!-- 뾰족한 여우 귀 -->
+        <path d="M48,84 L32,16 L84,56 Z" fill="#c95b26" stroke="#4a1c0a" stroke-width="2.5"/>
+        <path d="M152,84 L168,16 L116,56 Z" fill="#c95b26" stroke="#4a1c0a" stroke-width="2.5"/>
+        <path d="M53,78 L42,30 L77,58 Z" fill="#ffd1ad"/>
+        <path d="M147,78 L158,30 L123,58 Z" fill="#ffd1ad"/>
+        <!-- 곤두선 꼬리 -->
+        <path d="M150,152 Q196,124 180,84 Q170,114 146,124 Z" fill="#c95b26" stroke="#4a1c0a" stroke-width="2"/>
+        <!-- 얼굴 -->
+        <ellipse cx="100" cy="112" rx="60" ry="54" fill="#f3eadb" stroke="#8c735b" stroke-width="3"/>
+        <!-- 분노로 깊게 찌푸린 미간과 눈썹 -->
+        <path d="M62,86 L92,99" stroke="#3b120c" stroke-width="5" stroke-linecap="round"/>
+        <path d="M138,86 L108,99" stroke="#3b120c" stroke-width="5" stroke-linecap="round"/>
+        <path d="M88,92 L95,97 M112,92 L105,97" stroke="#7a2418" stroke-width="2" stroke-linecap="round"/>
+        <!-- 원한 서린 붉은 여우 눈 -->
+        <ellipse cx="78" cy="105" rx="11" ry="8" fill="#fff2cc" stroke="#3b120c" stroke-width="2.2"/>
+        <ellipse cx="122" cy="105" rx="11" ry="8" fill="#fff2cc" stroke="#3b120c" stroke-width="2.2"/>
+        <ellipse cx="80" cy="105" rx="3.5" ry="7" fill="#b81414"/>
+        <ellipse cx="120" cy="105" rx="3.5" ry="7" fill="#b81414"/>
+        <!-- 억울한 피눈물 -->
+        <path d="M72,112 Q69,126 73,136" stroke="#9e1414" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <path d="M128,112 Q131,126 127,136" stroke="#9e1414" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <!-- 코 -->
+        <ellipse cx="100" cy="118" rx="5" ry="3.5" fill="#2a1410"/>
+        <!-- 이를 악물고 으르렁거리는 입 + 송곳니 -->
+        <path d="M78,139 Q100,124 122,139 Q114,151 100,147 Q86,151 78,139 Z" fill="#5e0d12" stroke="#2a1410" stroke-width="2.5"/>
+        <polygon points="84,135 88,144 92,134" fill="#fff"/>
+        <polygon points="116,135 112,144 108,134" fill="#fff"/>
+      </svg>
+    </div><span class="kid-name">여우누이</span></div>
+
+    <!-- 2. 창귀: 호랑이에게 잡아먹혀 원통하고 분노에 가득 찬 어머니의 원혼 -->
+    <div class="ghost g2"><div class="gbody">
+      <svg viewBox="0 0 200 200" class="char">
+        <!-- 흐트러진 쪽진 머리 -->
+        <ellipse cx="100" cy="64" rx="20" ry="17" fill="#1c1816"/>
+        <path d="M84,64 L116,64" stroke="#8a795d" stroke-width="3" stroke-linecap="round"/>
+        <ellipse cx="100" cy="102" rx="54" ry="52" fill="#b4c2a8" stroke="#5e6b54" stroke-width="3"/>
+        <path d="M50,94 Q58,54 100,50 Q142,54 150,94 Q132,78 100,76 Q68,78 50,94 Z" fill="#1c1816"/>
+        <!-- 흘러내린 머리카락 가닥 -->
+        <path d="M52,92 Q45,124 50,152 M148,92 Q155,124 150,152" stroke="#1c1816" stroke-width="4" fill="none" stroke-linecap="round"/>
+        <!-- 원망과 분노로 일그러진 눈썹 -->
+        <path d="M62,84 L92,96" stroke="#1c1816" stroke-width="5" stroke-linecap="round"/>
+        <path d="M138,84 L108,96" stroke="#1c1816" stroke-width="5" stroke-linecap="round"/>
+        <!-- 충혈된 눈과 피눈물 -->
+        <ellipse cx="79" cy="105" rx="12" ry="11" fill="#f7e6e6" stroke="#1c1816" stroke-width="2.5"/>
+        <ellipse cx="121" cy="105" rx="12" ry="11" fill="#f7e6e6" stroke="#1c1816" stroke-width="2.5"/>
+        <circle cx="81" cy="105" r="5" fill="#991111"/>
+        <circle cx="119" cy="105" r="5" fill="#991111"/>
+        <path d="M74,115 L72,134 M126,115 L128,134" stroke="#8b1414" stroke-width="3" stroke-linecap="round"/>
+        <!-- 원통하게 울부짖는 입 -->
+        <path d="M82,138 Q100,122 118,138 Q112,148 100,146 Q88,148 82,138 Z" fill="#4a0e12" stroke="#1c1816" stroke-width="2.2"/>
+        <!-- 찢어진 삼베 상복 끝자락 -->
+        <path d="M50,148 L58,164 L66,148 L74,166 L82,150 L90,166 L100,150 L110,166 L118,150 L126,166 L134,148 L142,164 L150,148 L150,152 L50,152 Z" fill="#594d3c"/>
+      </svg>
+    </div><span class="kid-name">창귀</span></div>
+
+    <!-- 3. 장산범: 흰 털이 곤두서고 사납게 포효하는 산짐승 요괴 -->
+    <div class="ghost g3"><div class="gbody">
+      <svg viewBox="0 0 200 200" class="char">
+        <!-- 곤두선 흰 갈기 -->
+        <path d="M100,24 L109,38 L124,31 L126,46 L142,44 L140,59 L155,63 L148,76 L163,84 L152,95 L165,105 L152,114 L160,126 L145,130 L147,144 L133,144 L128,158 L114,152 L106,166 L96,158 L84,166 L78,154 L63,158 L61,144 L46,142 L51,128 L36,123 L45,111 L34,100 L47,90 L38,77 L53,71 L49,57 L64,55 L66,40 L80,44 L85,30 L94,38 Z" fill="#f4f2eb" stroke="#9e9a8e" stroke-width="2.5"/>
+        <path d="M142,140 Q186,150 178,110 Q173,135 150,131 Z" fill="#f4f2eb" stroke="#9e9a8e" stroke-width="2"/>
+        <!-- 사납게 일그러진 눈썹 -->
+        <path d="M62,82 L92,95" stroke="#2a2420" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M138,82 L108,95" stroke="#2a2420" stroke-width="5.5" stroke-linecap="round"/>
+        <!-- 붉게 번뜩이는 맹수 눈 -->
+        <ellipse cx="79" cy="101" rx="10" ry="8" fill="#ffe680" stroke="#2a2420" stroke-width="2.2"/>
+        <ellipse cx="121" cy="101" rx="10" ry="8" fill="#ffe680" stroke="#2a2420" stroke-width="2.2"/>
+        <ellipse cx="80" cy="101" rx="3.5" ry="6.5" fill="#9e1111"/>
+        <ellipse cx="120" cy="101" rx="3.5" ry="6.5" fill="#9e1111"/>
+        <!-- 코 & 콧등 주름 -->
+        <path d="M92,107 Q100,103 108,107" stroke="#5e554d" stroke-width="2" fill="none"/>
+        <ellipse cx="100" cy="113" rx="8" ry="5.5" fill="#4a3538"/>
+        <!-- 크게 벌려 포효하는 입과 날카로운 송곳니 -->
+        <path d="M76,136 Q100,118 124,136 Q118,152 100,149 Q82,152 76,136 Z" fill="#540c12" stroke="#2a2420" stroke-width="2.5"/>
+        <polygon points="82,132 87,143 92,131" fill="#fff"/>
+        <polygon points="118,132 113,143 108,131" fill="#fff"/>
+        <polygon points="88,148 92,140 96,148" fill="#fff"/>
+        <polygon points="112,148 108,140 104,148" fill="#fff"/>
+      </svg>
+    </div><span class="kid-name">장산범</span></div>
+
+    <!-- 4. 어둑시니: 어둠 속에서 원한과 분노로 이글거리는 거대한 그림자 귀신 -->
+    <div class="ghost g4"><div class="gbody">
+      <svg viewBox="0 0 200 200" class="char">
+        <!-- 일렁이는 검은 원념의 그림자 -->
+        <path d="M36,152 Q24,98 54,62 Q100,18 148,62 Q178,98 164,152 Q152,174 138,162 Q124,180 110,162 Q100,184 90,162 Q76,180 62,162 Q46,175 36,152 Z" fill="#1b1424" stroke="#09060e" stroke-width="3"/>
+        <path d="M44,68 Q26,46 34,28 M156,68 Q174,46 166,28 M100,32 L100,14" stroke="#2d203d" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <!-- 분노로 찢어진 눈매 -->
+        <path d="M58,82 L94,97" stroke="#ff3b3b" stroke-width="5" stroke-linecap="round"/>
+        <path d="M142,82 L106,97" stroke="#ff3b3b" stroke-width="5" stroke-linecap="round"/>
+        <!-- 번뜩이는 눈과 붉은 동공 -->
+        <ellipse cx="79" cy="105" rx="14" ry="15" fill="#fff3e6" stroke="#ff2a2a" stroke-width="2"/>
+        <ellipse cx="121" cy="105" rx="14" ry="15" fill="#fff3e6" stroke="#ff2a2a" stroke-width="2"/>
+        <circle cx="82" cy="106" r="6.5" fill="#b80f18"/>
+        <circle cx="118" cy="106" r="6.5" fill="#b80f18"/>
+        <circle cx="84" cy="103" r="2" fill="#fff"/>
+        <circle cx="120" cy="103" r="2" fill="#fff"/>
+        <!-- 억울함과 분노로 일그러져 이를 악문 입 -->
+        <path d="M76,142 Q100,124 124,142 Q116,152 100,148 Q84,152 76,142 Z" fill="#4a0910" stroke="#ff3b3b" stroke-width="2"/>
+        <path d="M84,137 L84,145 M94,133 L94,146 M106,133 L106,146 M116,137 L116,145" stroke="#f5e6e6" stroke-width="2"/>
+      </svg>
+    </div><span class="kid-name">어둑시니</span></div>
+  </section>
+
+  <section class="auth-entry">
+    <div class="entry-buttons">
+      <button class="btn big" id="enter-login">로그인</button>
+      <button class="btn big ghost" id="enter-signup">회원가입하기</button>
+    </div>
+    <div class="card hidden" id="auth-card">
+      <div class="row">
+        <button class="tab on" id="tab-login">로그인</button>
+        <button class="tab" id="tab-signup">회원가입</button>
+      </div>
+      <label>이메일</label><input id="uemail" type="email" placeholder="example@email.com" autocomplete="off">
+      <label>비밀번호</label><input id="upw" type="password" placeholder="6자 이상" autocomplete="new-password">
+      <button class="btn" id="auth-btn">로그인</button>
+      <div class="msg" id="auth-msg"></div>
+    </div>
+  </section>
+</div>
+
+<!-- 개인 페이지 -->
+<div id="home" class="screen hidden">
+  <div class="home-inner">
+    <div class="home-top">
+      <div class="home-brand">
+        <div class="home-crest"></div>
+        <div>
+          <div class="home-title-sm">해님 달님</div>
+          <div id="welcome"></div>
+        </div>
+      </div>
+      <button class="btn ghost" id="logout">로그아웃</button>
+    </div>
+
+    <div class="card">
+      <div class="panel-head">
+        <b>밤의 길이 설정</b>
+        <span class="panel-sub">동트기 전까지 버텨야 합니다</span>
+      </div>
+      <div class="mode-group">
+        <label class="mode-opt"><input type="radio" name="mode" value="180"> 3분 버전</label>
+        <label class="mode-opt"><input type="radio" name="mode" value="360"> 6분 버전</label>
+      </div>
+      <div id="hwaseop-box" class="hidden" style="margin-top:14px">
+        <label class="hidden-opt"><input type="checkbox" id="hidden-on"> 화섭자를 어머니에게 챙겨준다 (히든 분기)</label>
+      </div>
+      <div id="craft-box" class="hidden" style="margin-top:14px">
+        <button class="btn" id="craft-btn">보따리 재료로 화섭자 만들기</button>
+      </div>
+    </div>
+
+    <div class="start-wrap"><button class="start" id="start-btn">게임 시작</button></div>
+
+    <div class="dex-bar">
+      <div class="row">
+        <button class="tab on" data-tab="items">보따리</button>
+        <button class="tab" data-tab="endings">엔딩</button>
+        <button class="tab" data-tab="ghosts">귀신</button>
+      </div>
+      <div id="stat"></div>
+    </div>
+    <div class="grid" id="grid"></div>
+  </div>
+</div>
+
+<!-- 게임 화면 -->
+<div id="game" class="hidden">
+  <div id="stage">
+    <button id="game-home" class="game-home">메인</button>
+    <img id="room" src="assets/room_night.jpg" alt="">
+    <img id="sister" src="assets/sister_sleep.png" alt="">
+    <img id="room-open" class="hidden" src="assets/room_window_open.jpg" alt="">
+    <img id="ghost-win" class="hidden" src="assets/ghost_window.png" alt="">
+    <img id="fox-dead" class="hidden" src="assets/fox_dead.png" alt="">
+    <div id="ghost-close" class="hidden"><img src="assets/ghost_close.png" alt=""></div>
+    <div id="door-view" class="hidden">
+      <img id="door-bg" src="assets/paper_hole_view.jpg" alt="">
+      <img id="door-figure" class="hidden" alt="">
+      <div id="door-words"></div>
+    </div>
+    <img id="ghost-grab" class="hidden" src="assets/ghost_close.png" alt="">
+    <div id="gaze-seq" class="hidden"></div>
+    <div id="lid-top" class="hidden"></div>
+    <div id="lid-bot" class="hidden"></div>
+    <div id="clock"></div>
+    <div id="window" class="spot">창문</div>
+    <div id="paper" class="spot">창호지 문</div>
+    <div id="bed" class="spot">누이가 누운 이불</div>
+    <button id="lantern-btn"><span class="lamp">🏮</span> <span id="lit">꺼짐</span></button>
+    <div id="log"></div>
+    <div id="zoom" class="hidden">
+      <img id="zoom-a" alt="">
+      <img id="zoom-b" alt="">
+      <div id="zoom-hint">클릭 또는 Esc로 돌아가기</div>
+    </div>
+  </div>
+</div>
+
+<!-- 프리 스토리 (본게임 시작 전 타임라인 1~5) -->
+<div id="story" class="hidden">
+  <div id="story-frame">
+  <img id="story-img" alt="">
+  <div id="story-top">
+    <div id="story-scene"></div>
+    <div id="timeline"></div>
+  </div>
+  <div id="story-box">
+    <img id="port-l" class="port hidden" alt="">
+    <img id="port-r" class="port hidden" alt="">
+    <div id="story-name"></div>
+    <div id="story-text"></div>
+    <div id="story-hint">클릭 또는 Enter로 계속 · Esc로 건너뛰기</div>
+  </div>
+  </div>
+</div>
+
+<!-- 엔딩 오버레이 -->
+<div id="overlay" class="hidden">
+  <div class="box">
+    <h2 id="ov-title"></h2>
+    <p id="ov-text"></p>
+    <p id="ov-get" style="color:var(--sun)"></p>
+    <div class="row" style="justify-content:center">
+      <button class="btn" id="ov-home">메인으로</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===== 데이터 (스토리 문서 기준) ===== */
+const ITEMS = {
+  yak:    { img:"assets/item_yak.png", n:"약쑥 뭉치", d:"창귀의 문 앞에서 얻은 약쑥." },
+  ember:  { img:"assets/item_ember.png", n:"아궁이의 잉걸불", d:"어둑시니를 이겨낸 뒤 남은 불씨." },
+  hanji:  { img:"assets/item_hanji.png", n:"동물 기름이 묻은 한지 뭉치", d:"여우누이 사건 후 남은 한지." },
+  bamboo: { img:"assets/item_bamboo.png", n:"속이 빈 대나무 통", d:"아침을 맞이한 대가로 남은 통." },
+  hwaseop:{ img:"assets/item_hwaseop.png", n:"화섭자", d:"네 재료를 합쳐 만든 불씨. 어머니에게 건네면 운명이 바뀐다." }
+};
+const MATERIALS = ["yak","ember","hanji","bamboo"];
+const ENDS = {
+  bad1:   { n:"배드엔딩 1 - 창귀", item:"yak", t:"문을 열자 어머니의 목소리를 한 그림자가 들어왔다." },
+  bad2:   { n:"배드엔딩 2 - 어둑시니", item:"ember", t:"시선을 떼지 못한 순간, 어둠이 집을 삼켰다." },
+  bad3:   { n:"배드엔딩 3 - 여우누이", item:"hanji", t:"누이의 이불 속에는 여우의 얼굴이 있었다." },
+  bad5:   { n:"배드엔딩 5 - 장산범", item:null, t:"어머니를 흉내 낸 장산범이 문을 열게 만들었다." },
+  normal4:{ n:"노멀엔딩 - 어머니를 다시 볼 수 없었다", item:"bamboo", t:"그 후로 어머니를 다시는 볼 수 없었다." },
+  hidden6:{ n:"히든엔딩 - 전원 생존", item:null, t:"닭이 울고 해가 떴다. 거친 숨을 몰아쉬는 어머니가 문을 열고 들어왔다." }
+};
+const GHOSTS = {
+  "창귀":     "호랑이에게 잡아먹힌 어머니. 목소리를 흉내 내 문을 열게 한다.",
+  "어둑시니": "시선을 주면 커지는 귀신. 눈을 붙잡아야 한다.",
+  "여우누이": "누이의 이불 속에 숨어 있는 여우 귀신. 호롱불로 물리칠 수 있다.",
+  "장산범":   "어머니가 살아 있는 분기에서 창귀 대신 나타난다."
+};
+
+/* ===== 상태 ===== */
+let users = {}, cur = null, lit = false, run = null, gaze = null, fox = null, threat = null;
+const keys = { arrow:false };
+const $ = id => document.getElementById(id);
+const show = (id, on=true) => $(id).classList.toggle("hidden", !on);
+const say = msg => $("log").textContent = msg;
+
+/* ===== 로그인 / 회원가입 (Supabase Auth - 이메일 직접 사용) ===== */
+const SB_URL = "https://eokthmahowkxrkkqwwzm.supabase.co";
+const SB_KEY = "sb_publishable_4tT7LC3jVce_qfsmKnfybQ_L5qKKBmZ";
+const sb = supabase.createClient(SB_URL, SB_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+});
+const GHOST_CODE = { "창귀": "changgui", "어둑시니": "eojuksini", "여우누이": "yeou_nui", "장산범": "jangsanbeom" };
+const GHOST_KO = Object.fromEntries(Object.entries(GHOST_CODE).map(([k, v]) => [v, k]));
+
+let authMode = "login";
+function setAuth(m) {
+  authMode = m;
+  $("tab-login").classList.toggle("on", m === "login");
+  $("tab-signup").classList.toggle("on", m === "signup");
+  $("auth-btn").textContent = m === "login" ? "로그인" : "회원가입";
+  $("auth-msg").textContent = "";
+}
+$("tab-login").onclick = () => setAuth("login");
+$("tab-signup").onclick = () => setAuth("signup");
+$("enter-login").onclick = () => { setAuth("login"); show("auth-card", true); $("auth-card").scrollIntoView({ behavior: "smooth", block: "center" }); };
+$("enter-signup").onclick = () => { setAuth("signup"); show("auth-card", true); $("auth-card").scrollIntoView({ behavior: "smooth", block: "center" }); };
+
+const kidObserver = new IntersectionObserver(entries => {
+  entries.forEach(e => { if (e.isIntersecting) e.target.querySelectorAll(".kid, .ghost").forEach(k => k.classList.add("show")); });
+}, { threshold: 0.3 });
+document.querySelectorAll(".siblings, .ghosts").forEach(el => kidObserver.observe(el));
+
+/* 현재 로그인한 사용자의 프로필과 기록을 DB에서 읽어 cur를 만든다 */
+async function loadMe() {
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) return null;
+  const { data: p, error } = await sb.from("profiles").select("*").eq("id", user.id).single();
+  if (error || !p) return null;
+  const [it, en, gh] = await Promise.all([
+    sb.from("user_items").select("item_code").eq("user_id", user.id),
+    sb.from("user_endings").select("ending_code").eq("user_id", user.id),
+    sb.from("user_ghosts").select("ghost_code").eq("user_id", user.id),
+  ]);
+  const fallbackName = (user.email || "").split("@")[0] || p.username || "플레이어";
+  return {
+    uid: user.id,
+    id: p.nickname || p.username || fallbackName,
+    email: user.email,
+    nickname: p.nickname || fallbackName,
+    mode: p.play_seconds,
+    hiddenOn: p.hidden_branch_on,
+    items: (it.data || []).map(r => r.item_code),
+    endings: (en.data || []).map(r => r.ending_code),
+    ghosts: (gh.data || []).map(r => GHOST_KO[r.ghost_code]).filter(Boolean),
+  };
+}
+
+$("auth-btn").onclick = async () => {
+  const email = $("uemail").value.trim().toLowerCase(), pw = $("upw").value;
+  const msg = $("auth-msg");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    msg.textContent = "올바른 이메일 주소를 입력하세요.";
+    return;
+  }
+  if (pw.length < 6) {
+    msg.textContent = "비밀번호는 6자 이상 입력하세요.";
+    return;
+  }
+
+  const baseName = email.split("@")[0];
+  if (authMode === "signup") {
+    const { data, error } = await sb.auth.signUp({
+      email, password: pw,
+      options: { data: { username: email, nickname: baseName } }
+    });
+    if (error) {
+      msg.textContent = /already|registered/i.test(error.message) ? "이미 가입된 이메일입니다." : "가입 실패: " + error.message;
+      return;
+    }
+    if (data?.session) {
+      cur = await loadMe();
+      if (cur) { $("upw").value = ""; goHome(); return; }
+    }
+    msg.textContent = "가입 완료! 이메일 인증이 켜져 있다면 메일함을 확인한 뒤 로그인해 주세요.";
+    setAuth("login");
+    return;
+  }
+
+  const { error } = await sb.auth.signInWithPassword({ email, password: pw });
+  if (error) {
+    msg.textContent = /not confirmed/i.test(error.message)
+      ? "이메일 인증이 완료되지 않았습니다. 받은 편지함을 확인해 주세요."
+      : "이메일 또는 비밀번호가 맞지 않습니다.";
+    return;
+  }
+  cur = await loadMe();
+  if (!cur) { msg.textContent = "프로필을 불러오지 못했습니다. 잠시 후 다시 시도하세요."; return; }
+  $("upw").value = "";
+  goHome();
+};
+
+$("logout").onclick = async () => {
+  await sb.auth.signOut();
+  cur = null;
+  show("home", false);
+  show("login", true);
+  menuWanted = true;
+  playMenuBgm();
+};
+
+/* ===== 개인 페이지 ===== */
+function goHome() {
+  menuWanted = true;
+  playMenuBgm();
+  show("login", false); show("game", false); show("home", true);
+  $("welcome").textContent = `${cur.id}님, 어둠이 기다리고 있습니다.`;
+  const modeRadio = document.querySelector(`input[name=mode][value="${cur.mode}"]`);
+  if (modeRadio) modeRadio.checked = true;
+  renderHome();
+}
+document.querySelectorAll("input[name=mode]").forEach(r => r.onchange = () => {
+  cur.mode = +r.value;
+  sb.from("profiles").update({ play_seconds: cur.mode }).eq("id", cur.uid).then(({ error }) => error && console.warn(error));
+});
+$("hidden-on").onchange = e => {
+  cur.hiddenOn = e.target.checked;
+  sb.from("profiles").update({ hidden_branch_on: cur.hiddenOn }).eq("id", cur.uid).then(({ error }) => error && console.warn(error));
+};
+$("craft-btn").onclick = async () => {
+  const { data, error } = await sb.rpc("craft_hwaseop");
+  if (error) { alert("조합에 실패했습니다: " + error.message); return; }
+  if (data) {
+    cur.items.push("hwaseop");
+    alert("재료를 합쳐 화섭자를 만들었습니다!");
+    renderHome();
+  }
+};
+$("start-btn").onclick = () => startRun();
+
+let tabName = "items";
+document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => {
+  tabName = b.dataset.tab;
+  document.querySelectorAll("[data-tab]").forEach(x => x.classList.toggle("on", x===b));
+  renderHome();
+});
+
+function renderHome() {
+  const hasHw = cur.items.includes("hwaseop");
+  show("hwaseop-box", hasHw);
+  $("hidden-on").checked = cur.hiddenOn;
+  show("craft-box", MATERIALS.every(m => cur.items.includes(m)) && !hasHw);
+
+  const grid = $("grid"); grid.innerHTML = "";
+  let total, got;
+  if (tabName === "items") {
+    const keys = Object.keys(ITEMS);
+    total = keys.length; got = cur.items.length;
+    keys.forEach(k => addCell(grid, cur.items.includes(k), ITEMS[k].n, ITEMS[k].d, ITEMS[k].img));
+  } else if (tabName === "endings") {
+    const keys = Object.keys(ENDS);
+    total = keys.length; got = cur.endings.length;
+    keys.forEach(k => addCell(grid, cur.endings.includes(k), ENDS[k].n, ENDS[k].t));
+  } else {
+    const keys = Object.keys(GHOSTS);
+    total = keys.length; got = cur.ghosts.length;
+    keys.forEach(k => addCell(grid, cur.ghosts.includes(k), k, GHOSTS[k]));
+  }
+  $("stat").textContent = `${got} / ${total}`;
+}
+function addCell(grid, owned, name, desc, img) {
+  const d = document.createElement("div");
+  d.className = "cell" + (owned ? "" : " locked");
+  d.innerHTML = owned
+    ? `${img ? `<img src="${img}" alt="">` : ""}<h3>${name}</h3><p>${desc}</p>`
+    : `<h3>???</h3><p>아직 발견하지 못했습니다.</p>`;
+  grid.appendChild(d);
+}
+
+/* ===== 프리 스토리 (스토리 문서 타임라인 1~5) ===== */
+const STORY = [
+  { t:"1. 아침 · 오전 7시", img:"assets/room_day.jpg", lines:[
+    ["나레이션", "어머니는 떡을 팔러 옆 마을 장에 가려고 채비를 한다."],
+    ["어머니", "떡 광주리는 다 챙겼지? 오늘은 장이 크게 선다니 늦지 않아야겠구나."]
+  ]},
+  { t:"2. 아들의 배웅 · 오전 7시 30분", img:"assets/yard_day.jpg", lines:[
+    ["나레이션", "잠든 누이 대신, 아들이 어머니를 배웅하러 나섰다."],
+    ["주인공(오빠)", "어머니, 조심해서 다녀오세요. 누이는 아직 자고 있어요."],
+    ["어머니", "그래, 고맙구나. 낯선 이가 와도 절대 문을 열어주면 안 된다. 알겠지?"],
+    ["나레이션", "어머니는 웃으며 집을 나섰다."]
+  ], hLines:[
+    ["주인공(오빠)", "어머니, 밤길이 위험하니 이걸 가져가세요. 제가 직접 만들었어요."],
+    ["나레이션", "아들이 만든 화섭자를 받아 든 어머니는 웃으며 고개를 끄덕였다."],
+    ["어머니", "고맙구나. 너희도 낯선 이에게 함부로 문을 열면 안 된다."],
+    ["나레이션", "어머니는 화섭자를 품에 넣고 집을 나섰다."]
+  ]},
+  { t:"3. 해가 지고 밤이 옴 · 오전 7시 30분 ~ 12시", img:"assets/yard_night.jpg", lines:[
+    ["나레이션", "해가 지고 어둠이 마을을 덮었다. 어머니는 아직 돌아오지 않았다."]
+  ]},
+  { t:"4. 남매의 의문 · 오전 12시", img:"assets/room_night.jpg", lines:[
+    ["주인공(오빠)", "어머니가 이렇게 늦으실 리가 없는데... 누이야, 이제 자자."],
+    ["누이(여동생)", "오빠, 엄마 언제 와? 나 무서워."],
+    ["주인공(오빠)", "괜찮아. 나 여기 있을게. 먼저 자렴."],
+    ["나레이션", "오빠는 누이를 재우고, 혼자 어둠을 지켜보기 시작했다."]
+  ]},
+  { t:"5. 의문스런 소음과 뚫은 창호지 · 오전 12시", img:"assets/room_night.jpg", lines:[
+    ["나레이션", "대문 쪽에서 부스럭거리는 소리가 들려온다.", "assets/room_night.jpg"],
+    ["주인공(오빠)", "...누구세요?", "assets/room_night.jpg"],
+    ["나레이션", "창호지 문 앞으로 다가갔다.", "assets/paper_near.jpg"],
+    ["나레이션", "검지로 창호지를 살짝 찔렀다. 종이가 찢어지며 작은 구멍이 뚫렸다.", "assets/paper_full_nohole.jpg"],
+    ["나레이션", "구멍 너머로 밖이 보인다.", "assets/paper_full_hole.jpg"],
+    ["나레이션", "마당에는 아무도 없었다. 그러나 어둠 속 어딘가에서 무언가 움직인 것 같았다.", "assets/paper_hole_view.jpg"],
+    ["주인공(오빠)", "...정신 차려야 해. 누이를 지켜야 해.", "assets/paper_hole_view.jpg"]
+  ]}
+];
+const PORTRAIT = {
+  "어머니": "assets/portrait_mother.jpg",
+  "누이(여동생)": "assets/portrait_sister.jpg",
+  "주인공(오빠)": "assets/portrait_brother.jpg"
+};
+let story = null;
+
+function startStory() {
+  stopMenuBgm();
+  const hidden = cur.hiddenOn && cur.items.includes("hwaseop");
+  const flat = [];
+  STORY.forEach((sc, i) => {
+    const lines = (hidden && sc.hLines) ? sc.hLines : sc.lines;
+    lines.forEach(([s, tx, img]) => flat.push({ i, s, tx, img: img || sc.img }));
+  });
+  story = { flat, k: 0 };
+  show("home", false); show("game", false); show("story", true);
+  $("timeline").innerHTML = STORY.map((sc, i) => `<div class="tl" data-i="${i}">${sc.t}</div>`).join("");
+  renderStory();
+}
+function renderStory() {
+  const line = story.flat[story.k];
+  $("story-scene").textContent = STORY[line.i].t;
+  $("story-img").src = line.img;
+  const pic = PORTRAIT[line.s];
+  const left = line.s === "어머니" || line.s === "누이(여동생)";
+  const right = line.s === "주인공(오빠)";
+  $("port-l").classList.toggle("hidden", !(left && pic));
+  $("port-r").classList.toggle("hidden", !(right && pic));
+  if (left && pic) $("port-l").src = pic;
+  if (right && pic) $("port-r").src = pic;
+  document.querySelectorAll(".tl").forEach(el => el.classList.toggle("on", +el.dataset.i === line.i));
+  $("story-name").textContent = line.s;
+  $("story-text").textContent = line.tx;
+}
+function nextStory() {
+  if (!story) return;
+  story.k++;
+  if (story.k >= story.flat.length) return endStory();
+  renderStory();
+}
+function endStory() {
+  story = null;
+  show("story", false);
+  beginRun();
+}
+$("story-box").onclick = nextStory;
+window.addEventListener("keydown", e => {
+  if (!story) return;
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); nextStory(); }
+  if (e.key === "Escape") endStory();
+});
+
+/* ===== 게임 실행 ===== */
+const SLOTS = [0.15, 0.35, 0.50, 0.70, 0.85];
+const SCHEDULE = (hidden) => {
+  const pool = hidden ? ["장산범", "어둑시니", "여우누이"] : ["창귀", "어둑시니", "여우누이"];
+  return SLOTS.map(at => {
+    const g = pool[Math.floor(Math.random() * pool.length)];
+    return { at, fn: () => spawn(g) };
+  });
+};
+function shake() {
+  const st = $("stage");
+  st.classList.remove("shake");
+  void st.offsetWidth;
+  st.classList.add("shake");
+}
+function spawn(g) {
+  if (g !== "여우누이") shake();
+  if (g === "창귀" || g === "장산범") eventDoor(g);
+  else if (g === "어둑시니") eventGaze();
+  else eventFox();
+}
+
+function startRun() {
+  show("overlay", false);
+  startStory();
+}
+function beginRun() {
+  show("overlay", false);
+  const hidden = cur.hiddenOn && cur.items.includes("hwaseop");
+  run = { hidden, start: performance.now(), dur: cur.mode * 1000, events: SCHEDULE(hidden), fired: new Set(), holed: false };
+  zoomOpen = false; zoomBusy = false; show("zoom", false);
+  stopEffects(); lit = false; updateLit(); keys.arrow = false;
+  show("home", false); show("game", true);
+  startClockBgm();
+  preloadSfx();
+  say(hidden ? "어머니가 화섭자를 들고 떠났다. 오늘 밤은 다르다." : "오빠, 밤이 깊었어. 문 밖 소리에 귀를 기울여.");
+  requestAnimationFrame(loop);
+}
+
+function loop() {
+  if (!run) return;
+  const now = performance.now();
+  const t = Math.min((now - run.start) / run.dur, 1);
+  const m = 10 + t * 350;
+  const h = Math.floor(m / 60), mm = Math.floor(m % 60);
+  $("clock").textContent = `오전 ${h === 0 ? 12 : h}:${String(mm).padStart(2,"0")}`;
+
+  for (const ev of run.events) {
+    if (t >= ev.at && !run.fired.has(ev.at)) {
+      run.fired.add(ev.at); ev.fn();
+      if (!run) return;
+    }
+  }
+  if (gaze) tickGaze(now);
+  if (fox && !fox.done && now - fox.start >= 5000) foxKill();
+  if (!run) return;
+  if (threat && now >= threat.until) {
+    threat = null;
+    stopHeartbeat();
+    if (doorOpen) { closeDoorView(); say("문 밖의 목소리가 멀어졌다."); }
+  }
+  if (t >= 1) return finish();
+  requestAnimationFrame(loop);
+}
+
+function hideDeathVisuals() {
+  show("ghost-close", false); show("fox-dead", false); show("sister", true);
+}
+function stopEffects() {
+  closeDoorView();
+  hideDeathVisuals();
+  gaze = null; fox = null; threat = null;
+  stopHeartbeat();
+  hideGazeVisuals();
+}
+function stopRun() { run = null; stopClockBgm(); stopEffects(); zoomOpen = false; zoomBusy = false; show("zoom", false); }
+
+/* ===== 어둑시니 ===== */
+const ARROWS = { ArrowUp:"↑", ArrowDown:"↓", ArrowLeft:"←", ArrowRight:"→" };
+const ARROW_KEYS = Object.keys(ARROWS);
+function eventGaze() {
+  const now = performance.now();
+  const seq = [];
+  for (let i = 0; i < 4; i++) seq.push(ARROW_KEYS[Math.floor(Math.random() * 4)]);
+  gaze = { p: 0, idx: 0, seq, last: now, until: now + 14000 };
+  seeGhost("어둑시니");
+  show("room-open", true); show("ghost-win", true);
+  show("lid-top", true); show("lid-bot", true);
+  show("ghost-grab", true); show("gaze-seq", true);
+  playSfx("window_open", 1);
+  renderLids(); renderSeq();
+  say("창문 쪽에서 속삭임이 들린다. 눈이 감기려 한다! 화살표를 순서대로 눌러 눈을 감아라. 어둑시니가 눈을 뜨게 하려 한다.");
+}
+function renderSeq() {
+  $("gaze-seq").innerHTML = gaze.seq.map((k, i) =>
+    `<span class="${i < gaze.idx ? "done" : i === gaze.idx ? "cur" : ""}">${ARROWS[k]}</span>`).join("");
+}
+function renderLids() {
+  const h = (gaze.p / 100) * 50 + "%";
+  $("lid-top").style.height = h;
+  $("lid-bot").style.height = h;
+  $("ghost-grab").style.opacity = (0.3 + gaze.p / 100 * 0.7).toFixed(2);
+}
+function hideGazeVisuals() {
+  show("room-open", false); show("ghost-win", false);
+  show("lid-top", false); show("lid-bot", false);
+  show("ghost-grab", false); show("gaze-seq", false);
+}
+function handleGazeKey(key) {
+  if (key !== gaze.seq[gaze.idx]) {
+    gaze.idx = 0;
+    gaze.p = Math.max(0, gaze.p - 20);
+    say("순서가 틀렸다! 어둑시니가 눈을 다시 뜨게 한다.");
+  } else {
+    gaze.idx++;
+    gaze.p += 30;
+  }
+  renderSeq(); renderLids();
+}
+function tickGaze(now) {
+  const dt = (now - gaze.last) / 1000; gaze.last = now;
+  gaze.p -= 10 * dt;
+  gaze.p = Math.min(100, Math.max(0, gaze.p));
+  if (gaze.idx >= gaze.seq.length) gaze.p = 100;
+  renderLids();
+  if (gaze.p >= 100) {
+    gaze = null; hideGazeVisuals();
+    say("눈이 감겼다. 어둑시니가 물러났다.");
+    return;
+  }
+  if (now >= gaze.until) return gazeDeath();
+}
+function gazeDeath() {
+  gaze = null;
+  hideGazeVisuals();
+  show("ghost-close", true);
+  shake();
+  say("어둑시니가 코앞까지 다가왔다...");
+  setTimeout(() => { if (run) die("bad2"); }, 1500);
+}
+function clickWindow() {
+  if (!run) return;
+  if (gaze) return say("창문 너머로 눈이 여전히 이쪽을 노려보고 있다.");
+  say("창문은 굳게 잠겨있다.");
+}
+$("window").onclick = clickWindow;
+
+/* ===== 여우누이 ===== */
+function eventFox() {
+  sfxFoxLaugh();
+  fox = { start: performance.now(), done:false, repelled:false };
+  seeGhost("여우누이");
+}
+function foxKill() {
+  fox.done = true;
+  say("고기를 뜯는 소리가 들린다...");
+  playSfx("fox_eat", 1);
+  show("sister", false);
+  show("fox-dead", true);
+  shake();
+  setTimeout(() => { if (run) die("bad3"); }, 1400);
+}
+function clickBed() {
+  if (!run) return;
+  if (fox && !fox.done) {
+    if (!lit) return say("호롱불을 먼저 켜야 한다.");
+    fox = null;
+    return say("호롱불 빛에 여우가 물러났다. 누이는 무사하다.");
+  }
+  say("누이는 이불 속에서 고요히 자고 있다.");
+}
+
+/* ===== 대문 ===== */
+/* ===== 메뉴 배경음악: 메인(로그인)·개인 화면에서만 재생, 게임/스토리 시작 시 정지 ===== */
+const menuBgm = new Audio("assets/menu_bgm.mp3");
+menuBgm.loop = true;
+menuBgm.volume = 0.35;
+let menuWanted = true;
+function playMenuBgm() {
+  if (!menuWanted) return;
+  menuBgm.play().catch(() => { /* 브라우저가 막으면 사용자 첫 터치 때 다시 시도 */ });
+}
+function stopMenuBgm() {
+  menuWanted = false;
+  menuBgm.pause();
+}
+function tryMenuBgmOnGesture() {
+  if (menuWanted && menuBgm.paused) playMenuBgm();
+}
+document.addEventListener("pointerdown", tryMenuBgmOnGesture);
+document.addEventListener("keydown", tryMenuBgmOnGesture);
+
+/* 심장 소리: 두근, 두근 (합성음). 대문 귀신이 있는 동안만 재생 */
+let hbTimer = null;
+function heartThump(c, delay) {
+  const t = c.currentTime + delay;
+  const o = c.createOscillator(); o.type = "sine";
+  o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.18);
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.9, t + 0.03);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+  o.connect(g); g.connect(c.destination);
+  o.start(t); o.stop(t + 0.25);
+}
+function startHeartbeat() {
+  stopHeartbeat();
+  const c = audioCtx();
+  const beat = () => { heartThump(c, 0); heartThump(c, 0.26); };
+  beat();
+  hbTimer = setInterval(beat, 850);
+}
+function stopHeartbeat() {
+  if (hbTimer) { clearInterval(hbTimer); hbTimer = null; }
+}
+function eventDoor(kind) {
+  threat = { kind, until: performance.now() + 15000 };
+  startHeartbeat();
+  seeGhost(kind);
+  playSfx("door_knock", 1);
+  say(`대문 밖에서 어머니의 목소리가 부른다. "얘들아, 문 좀 열어다오..." 문을 열어선 안 된다.`);
+}
+let doorTimer = null, doorOpen = false, doorKind = null;
+function openDoorView() {
+  doorOpen = true;
+  doorKind = threat.kind;
+  show("door-view", true);
+  $("door-figure").src = doorKind === "창귀" ? "assets/ghost_changgui.png" : "assets/ghost_jangsan.png";
+  show("door-figure", true);
+  $("door-words").innerHTML = "";
+  for (let i = 0; i < 6; i++) spawnWord();
+  doorTimer = setInterval(spawnWord, 280);
+}
+function spawnWord() {
+  const wrap = $("door-words");
+  if (!doorOpen || wrap.childElementCount >= 20) return;
+  const stay = Math.random() < 0.5;
+  const b = document.createElement("button");
+  b.textContent = stay ? "열지마" : "열어";
+  b.dataset.w = stay ? "stay" : "open";
+  b.style.cssText = [
+    "position:absolute",
+    `left:${(Math.random() * 84).toFixed(1)}%`,
+    `top:${(Math.random() * 84).toFixed(1)}%`,
+    "background:transparent", "border:none", "padding:0", "cursor:pointer",
+    "color:#ff1f1f", "font-family:'Gungsuh','궁서체',궁서,serif", "font-weight:700",
+    "font-size:4cqw", "text-shadow:0 0 .6cqw #000", "z-index:4",
+    `--dx:${(Math.random() * 10 - 5).toFixed(1)}cqw`,
+    `--dy:${(Math.random() * 10 - 5).toFixed(1)}cqw`,
+    "animation:dwfloat 1.2s ease-in-out infinite alternate"
+  ].join(";");
+  b.onclick = () => wordClick(b);
+  wrap.appendChild(b);
+  setTimeout(() => b.remove(), 2200);
+}
+function wordClick(b) {
+  if (!run || !doorOpen) return;
+  if (b.dataset.w === "stay") {
+    closeDoorView();
+    threat = null;
+    stopHeartbeat();
+    say("문을 열지 않았다. 문 밖의 목소리가 멀어졌다.");
+    return;
+  }
+  sfxDoorBurst();
+  die(doorKind === "창귀" ? "bad1" : "bad5");
+}
+function closeDoorView() {
+  doorOpen = false;
+  clearInterval(doorTimer);
+  show("door-view", false);
+  show("door-figure", false);
+  $("door-words").innerHTML = "";
+}
+
+/* ===== 소리 ===== */
+let actx = null, bgmNodes = null;
+function audioCtx() {
+  if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === "suspended") actx.resume();
+  return actx;
+}
+/* 본게임 BGM: 똑딱이는 시계 소리 (게임 중에만 재생, 스토리·메인·개인 화면에서는 재생 안 함) */
+const clockBgm = new Audio("assets/game_clock.mp3");
+clockBgm.loop = true;
+clockBgm.volume = 0.5;
+function startClockBgm() {
+  clockBgm.currentTime = 0;
+  clockBgm.play().catch(err => console.warn("시계 소리 재생 실패:", err));
+}
+function stopClockBgm() {
+  clockBgm.pause();
+}
+function startBgm() {
+  const c = audioCtx();
+  if (bgmNodes) return;
+  const g = c.createGain(); g.gain.value = 0.05; g.connect(c.destination);
+  const o1 = c.createOscillator(); o1.type = "sine"; o1.frequency.value = 55;
+  const o2 = c.createOscillator(); o2.type = "triangle"; o2.frequency.value = 58.5;
+  const lfo = c.createOscillator(); lfo.frequency.value = 0.15;
+  const lg = c.createGain(); lg.gain.value = 0.03;
+  lfo.connect(lg); lg.connect(g.gain);
+  o1.connect(g); o2.connect(g);
+  o1.start(); o2.start(); lfo.start();
+  bgmNodes = { g, o1, o2, lfo };
+}
+function stopBgm() {
+  if (!bgmNodes || !actx) return;
+  const { g, o1, o2, lfo } = bgmNodes;
+  g.gain.cancelScheduledValues(actx.currentTime);
+  g.gain.setValueAtTime(g.gain.value, actx.currentTime);
+  g.gain.linearRampToValueAtTime(0, actx.currentTime + 0.5);
+  setTimeout(() => { o1.stop(); o2.stop(); lfo.stop(); }, 600);
+  bgmNodes = null;
+}
+function sfxDoorBurst() {
+  const c = audioCtx();
+  const len = Math.floor(c.sampleRate * 0.7);
+  const buf = c.createBuffer(1, len, c.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+  const src = c.createBufferSource(); src.buffer = buf;
+  const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 900;
+  const g = c.createGain(); g.gain.value = 0.9;
+  src.connect(f); f.connect(g); g.connect(c.destination);
+  src.start();
+}
+function sfxFoxLaugh() {
+  playSfx("fox_laugh", 0.9);
+}
+const SFX_URL = {
+  fox_laugh: "assets/sfx_fox_laugh.mp3",
+  door_knock: "assets/sfx_door_knock.mp3",
+  window_open: "assets/sfx_window_open.mp3",
+  fox_eat: "assets/sfx_fox_eat.mp3"
+};
+const SFX_CACHE = {};
+const SFX_BUF = {};
+function preloadSfx() {
+  Object.keys(SFX_URL).forEach(k => {
+    if (SFX_CACHE[k]) return;
+    const a = new Audio(SFX_URL[k]);
+    a.preload = "auto";
+    SFX_CACHE[k] = a;
+  });
+}
+function playSfx(key, vol = 1) {
+  preloadSfx();
+  const a = SFX_CACHE[key].cloneNode(true);
+  a.volume = Math.min(1, Math.max(0, vol));
+  a.play().catch(() => playSfxFallback(key, vol));
+}
+async function playSfxFallback(key, vol) {
+  try {
+    const c = audioCtx();
+    if (!SFX_BUF[key]) {
+      const ab = await (await fetch(SFX_URL[key])).arrayBuffer();
+      SFX_BUF[key] = await c.decodeAudioData(ab);
+    }
+    const src = c.createBufferSource();
+    src.buffer = SFX_BUF[key];
+    const g = c.createGain(); g.gain.value = vol;
+    src.connect(g); g.connect(c.destination);
+    src.start();
+  } catch (err) {
+    console.warn("효과음 재생 실패:", key, err);
+  }
+}
+function speakMother(text, pitch) {
+  if (!("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "ko-KR"; u.pitch = pitch; u.rate = 0.75; u.volume = 0.9;
+  speechSynthesis.speak(u);
+}
+
+/* ===== 창호지 줌 연출 ===== */
+const za = $("zoom-a"), zb = $("zoom-b");
+let zoomActive = "a", zoomBusy = false, zoomOpen = false;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function zoomFrame(src, ms) {
+  const next = zoomActive === "a" ? zb : za;
+  const prev = zoomActive === "a" ? za : zb;
+  next.src = src;
+  next.classList.add("on");
+  prev.classList.remove("on");
+  zoomActive = zoomActive === "a" ? "b" : "a";
+  await wait(ms);
+}
+let zoomStep = "close";
+async function zoomIn() {
+  zoomBusy = true;
+  show("zoom", true);
+  zoomStep = "close";
+  await zoomFrame("assets/paper_full_hole.jpg", 0);
+  await wait(400);
+  zoomStep = "view";
+  await zoomFrame("assets/paper_hole_view.jpg", 0);
+  zoomBusy = false;
+  zoomOpen = true;
+}
+function zoomClick() { zoomOut(); }
+function zoomOut() {
+  if (!zoomOpen) return;
+  zoomOpen = false;
+  show("zoom", false);
+  za.classList.remove("on");
+  zb.classList.remove("on");
+}
+function paperClick() {
+  if (!run) return;
+  if (threat) { if (!doorOpen) openDoorView(); return; }
+  if (zoomBusy || zoomOpen) return;
+  zoomIn();
+}
+$("paper").onclick = paperClick;
+$("zoom").onclick = zoomClick;
+window.addEventListener("keydown", e => { if (e.key === "Escape") zoomOut(); });
+
+/* ===== 램프, 입력 ===== */
+$("lantern-btn").onclick = () => { if (!run) return; lit = !lit; updateLit(); };
+function updateLit() { $("lit").textContent = lit ? "켜짐" : "꺼짐"; $("lantern-btn").classList.toggle("lit", lit); }
+$("bed").onclick = clickBed;
+window.addEventListener("keydown", e => { if (gaze && ARROW_KEYS.includes(e.key)) { e.preventDefault(); handleGazeKey(e.key); } });
+
+function seeGhost(name) {
+  if (cur.ghosts.includes(name)) return;
+  cur.ghosts.push(name);
+  sb.rpc("record_ghost", { p_ghost: GHOST_CODE[name] }).then(({ error }) => error && console.warn(error));
+}
+
+/* ===== 종료 & 엔딩 ===== */
+function finish() {
+  const key = run.hidden ? "hidden6" : "normal4";
+  stopRun();
+  endRun(key);
+}
+function die(key) {
+  if (!run) return;
+  stopRun();
+  endRun(key);
+}
+function endRun(key) {
+  const e = ENDS[key];
+  const got = [];
+  if (!cur.endings.includes(key)) cur.endings.push(key);
+  sb.rpc("record_ending", { p_ending: key }).then(({ error }) => error && console.warn(error));
+  if (e.item && !cur.items.includes(e.item)) {
+    cur.items.push(e.item);
+    got.push(ITEMS[e.item].n);
+  }
+  $("ov-title").textContent = e.n;
+  $("ov-text").textContent = e.t;
+  $("ov-get").textContent = got.length ? `아이템 획득: ${got.join(", ")}` : "";
+  show("overlay", true);
+}
+$("game-home").onclick = () => {
+  if (!confirm("게임을 그만두고 메인 화면으로 돌아갈까요?")) return;
+  stopRun();
+  stopHeartbeat();
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  show("overlay", false);
+  show("game", false);
+  show("story", false);
+  goHome();
+};
+$("ov-home").onclick = () => {
+  stopRun();
+  stopHeartbeat();
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  show("overlay", false);
+  show("game", false);
+  show("story", false);
+  goHome();
+};
+(async () => {
+  const me = await loadMe();
+  if (me) { cur = me; goHome(); }
+})();
+</script>
+</body>
+</html>
